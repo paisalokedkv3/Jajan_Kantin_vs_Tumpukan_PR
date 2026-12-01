@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jajan Kantin vs Tumpukan PR</title>
+    <!-- Tailwind CSS untuk tata letak & UI modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Fredoka untuk gaya kartun arcade sekolah yang ceria -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 520px;
+            height: 100dvh;
+            max-height: 820px;
+            background: #fffbeb;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        @media (min-width: 640px) {
+            #game-container {
+                height: 92dvh;
+                border-radius: 24px;
+                border: 6px solid #f59e0b;
+            }
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* Animasi getar layar saat kena PR / terlewat */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+        .shake-effect {
+            animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        /* Gaya tombol arcade 3D */
+        .btn-arcade {
+            transition: all 0.1s ease;
+            box-shadow: 0 5px 0 #b45309;
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #b45309;
+        }
+        .btn-green {
+            background: #22c55e;
+            box-shadow: 0 5px 0 #15803d;
+        }
+        .btn-green:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #15803d;
+        }
+        .btn-blue {
+            background: #3b82f6;
+            box-shadow: 0 5px 0 #1d4ed8;
+        }
+        .btn-blue:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #1d4ed8;
+        }
+        /* Custom Scrollbar untuk Leaderboard */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #fef3c7;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #f59e0b;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- HUD Atas (Skor, Level, Nyawa, Suara) -->
+    <div id="hud" class="absolute top-0 left-0 right-0 z-10 p-3 flex justify-between items-start pointer-events-none">
+        <!-- Kiri: Skor & Rekor -->
+        <div class="bg-white/90 backdrop-blur-sm border-2 border-amber-400 rounded-2xl px-3 py-1.5 shadow-sm">
+            <div class="text-xs font-semibold text-amber-700 uppercase tracking-wider">Skor</div>
+            <div id="score-display" class="text-2xl font-bold text-amber-900 leading-none">0</div>
+            <div class="text-[11px] font-semibold text-amber-600 mt-0.5">Rekor: <span id="best-score-hud">0</span></div>
+        </div>
+
+        <!-- Tengah: Badge Level Kecepatan -->
+        <div class="bg-amber-500 text-white border-2 border-white rounded-full px-3 py-1 shadow-md flex items-center gap-1.5">
+            <span class="text-xs font-bold uppercase">Lv.</span>
+            <span id="level-display" class="text-base font-bold">1</span>
+        </div>
+
+        <!-- Kanan: Nyawa & Tombol Audio -->
+        <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+            <div id="lives-display" class="bg-white/90 backdrop-blur-sm border-2 border-rose-300 rounded-2xl px-2.5 py-1 shadow-sm flex items-center gap-1 text-lg">
+                ❤️❤️❤️❤️❤️
+            </div>
+            <button id="mute-btn" title="Suara On/Off" class="bg-white/90 hover:bg-white border-2 border-amber-400 rounded-full w-9 h-9 flex items-center justify-center shadow-sm text-lg active:scale-95 transition">
+                🔊
+            </button>
+        </div>
+    </div>
+
+    <!-- Canvas Utama Game -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Kontrol Sentuh Bawah (Untuk HP / Layar Sentuh) -->
+    <div id="touch-controls" class="hidden absolute bottom-3 left-3 right-3 z-10 flex justify-between gap-4 pointer-events-none">
+        <button id="btn-left" class="pointer-events-auto w-20 h-16 bg-amber-400/80 active:bg-amber-500 border-4 border-white rounded-2xl shadow-lg flex items-center justify-center text-3xl text-white font-bold backdrop-blur-xs">
+            ◀
+        </button>
+        <div class="self-end text-[11px] font-semibold text-amber-900/70 bg-white/70 px-2.5 py-1 rounded-full">
+            Geser layar atau tekan tombol
+        </div>
+        <button id="btn-right" class="pointer-events-auto w-20 h-16 bg-amber-400/80 active:bg-amber-500 border-4 border-white rounded-2xl shadow-lg flex items-center justify-center text-3xl text-white font-bold backdrop-blur-xs">
+            ▶
+        </button>
+    </div>
+
+    <!-- OVERLAY 1: LAYAR MULAI (START SCREEN) -->
+    <div id="start-screen" class="absolute inset-0 z-20 bg-amber-950/65 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center">
+        <div class="bg-white border-4 border-amber-400 rounded-3xl p-5 w-full max-w-sm shadow-2xl flex flex-col gap-3">
+            <!-- Header Judul -->
+            <div class="bg-amber-100 rounded-2xl p-3 border-2 border-amber-300">
+                <div class="text-3xl mb-1">🥟🧋💯 vs 📚⏰</div>
+                <h1 class="text-2xl font-bold text-amber-900 leading-tight">Jajan Kantin<br><span class="text-rose-600">vs Tumpukan PR</span></h1>
+                <p class="text-xs text-amber-700 mt-1">Tangkap jajanan & nilai 100, hindari PR & alarm telat!</p>
+            </div>
+
+            <!-- Input Nama Pemain -->
+            <div class="text-left">
+                <label for="player-name-input" class="block text-xs font-bold text-amber-800 mb-1 ml-1">Nama Panggilan Siswa:</label>
+                <input type="text" id="player-name-input" maxlength="14" placeholder="Contoh: Budi_12IPA" 
+                    class="w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-300 focus:border-amber-500 focus:outline-none text-amber-950 font-semibold text-sm bg-amber-50/50">
+            </div>
+
+            <!-- Panduan Item Singkat -->
+            <div class="grid grid-cols-2 gap-2 text-left text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                <div>
+                    <div class="font-bold text-emerald-700 mb-1">✅ Tangkap (+Skor):</div>
+                    <div class="text-slate-700">🥟 Gorengan (+10)</div>
+                    <div class="text-slate-700">🧋 Es Teh (+15)</div>
+                    <div class="text-slate-700">💯 Nilai 100 (+30)</div>
+                </div>
+                <div>
+                    <div class="font-bold text-rose-600 mb-1">❌ Hindari (-Nyawa):</div>
+                    <div class="text-slate-700">📚 Tumpukan PR</div>
+                    <div class="text-slate-700">⏰ Alarm Telat</div>
+                    <div class="text-slate-500 italic mt-0.5">*Jajan jatuh = -1 nyawa!</div>
+                </div>
+            </div>
+
+            <!-- Tombol Aksi -->
+            <button id="start-btn" class="btn-green w-full py-3 rounded-2xl text-white font-bold text-lg tracking-wide cursor-pointer">
+                ▶ MULAI MAIN
+            </button>
+
+            <button id="open-leaderboard-start" class="btn-blue w-full py-2.5 rounded-2xl text-white font-bold text-sm tracking-wide cursor-pointer flex items-center justify-center gap-2">
+                🏆 Papan Skor Online (Top 10)
+            </button>
+        </div>
+    </div>
+
+    <!-- OVERLAY 2: LAYAR GAME OVER -->
+    <div id="gameover-screen" class="hidden absolute inset-0 z-20 bg-slate-900/75 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center">
+        <div class="bg-white border-4 border-rose-400 rounded-3xl p-5 w-full max-w-sm shadow-2xl flex flex-col gap-3">
+            <div class="text-4xl">😵📚</div>
+            <h2 class="text-3xl font-bold text-rose-600">YAH, GAME OVER!</h2>
+            <p id="gameover-reason" class="text-xs font-semibold text-slate-500 -mt-2">Nyawa kamu sudah habis!</p>
+
+            <!-- Kartu Skor -->
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 flex justify-around items-center">
+                <div>
+                    <div class="text-xs font-bold text-amber-700 uppercase">Skor Akhir</div>
+                    <div id="final-score" class="text-3xl font-bold text-amber-950">0</div>
+                </div>
+                <div class="h-10 w-0.5 bg-amber-300"></div>
+                <div>
+                    <div class="text-xs font-bold text-emerald-700 uppercase">Rekor Terbaik</div>
+                    <div id="final-best-score" class="text-3xl font-bold text-emerald-600">0</div>
+                </div>
+            </div>
+
+            <!-- Status Simpan Papan Skor Online -->
+            <div id="sync-status" class="text-xs font-semibold text-blue-600 bg-blue-50 py-1.5 px-3 rounded-xl border border-blue-200">
+                ⏳ Menyimpan skor ke Papan Skor Online...
+            </div>
+
+            <!-- Mini Leaderboard di Game Over -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-left">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span class="text-xs font-bold text-slate-700">🏆 Top 5 Papan Skor Online</span>
+                    <button id="open-leaderboard-go" class="text-[11px] font-bold text-blue-600 underline">Lihat Semua</button>
+                </div>
+                <div id="mini-leaderboard-list" class="flex flex-col gap-1 text-xs max-h-32 overflow-y-auto custom-scroll">
+                    <div class="text-slate-400 text-center py-2">Memuat data...</div>
+                </div>
+            </div>
+
+            <!-- Tombol Main Lagi -->
+            <button id="restart-btn" class="btn-green w-full py-3 rounded-2xl text-white font-bold text-lg tracking-wide cursor-pointer">
+                🔄 MAIN LAGI
+            </button>
+        </div>
+    </div>
+
+    <!-- OVERLAY 3: MODAL PAPAN SKOR ONLINE (TOP 10) -->
+    <div id="leaderboard-modal" class="hidden absolute inset-0 z-30 bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center p-5">
+        <div class="bg-white border-4 border-blue-400 rounded-3xl p-5 w-full max-w-sm shadow-2xl flex flex-col gap-3 max-h-[85dvh]">
+            <div class="flex justify-between items-center border-b-2 border-slate-100 pb-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🏆</span>
+                    <h3 class="text-xl font-bold text-slate-800">Papan Skor Online</h3>
+                </div>
+                <button id="close-leaderboard-btn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center">
+                    ✕
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-500">Top 10 Siswa Jagoan Kantin se-Sekolah (Real-Time):</p>
+
+            <!-- Daftar Top 10 -->
+            <div id="full-leaderboard-list" class="flex-1 overflow-y-auto custom-scroll flex flex-col gap-1.5 pr-1 min-h-[200px]">
+                <div class="text-center text-slate-400 py-8 text-sm">Menghubungkan ke server...</div>
+            </div>
+
+            <button id="close-leaderboard-bottom" class="btn-blue w-full py-2.5 rounded-2xl text-white font-bold text-sm cursor-pointer">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Script Utama Game & Firebase Firestore -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==========================================
+    // 1. KONFIGURASI FIREBASE & PAPAN SKOR ONLINE
+    // ==========================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'jajan-kantin-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let onlineScores = []; // Menyimpan data leaderboard dari Firestore
+
+    // Inisialisasi Firebase jika konfigurasi tersedia
+    async function initFirebase() {
+        if (!firebaseConfig) {
+            updateLeaderboardUI([]);
+            return;
+        }
+        try {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            // Aturan 3: Autentikasi terlebih dahulu sebelum query Firestore
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                currentUser = user;
+                if (user) {
+                    listenToLeaderboard();
+                }
+            });
+        } catch (err) {
+            console.error("Firebase init error:", err);
+        }
+    }
+
+    // Mendengarkan perubahan Papan Skor Online secara real-time
+    function listenToLeaderboard() {
+        if (!db || !currentUser) return;
+        // Aturan 1: Path publik wajib /artifacts/{appId}/public/data/{collectionName}
+        const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+        
+        // Aturan 2: Tanpa query kompleks (sorting dilakukan di memori JS)
+        onSnapshot(scoresCol, (snapshot) => {
+            const list = [];
+            snapshot.forEach((docSnap) => {
+                list.push({ id: docSnap.id, ...docSnap.data() });
+            });
+            // Urutkan skor tertinggi ke terendah
+            list.sort((a, b) => (b.score || 0) - (a.score || 0));
+            onlineScores = list;
+            updateLeaderboardUI(onlineScores);
+        }, (error) => {
+            console.error("Firestore onSnapshot error:", error);
+        });
+    }
+
+    // Menyimpan skor pemain ke Firestore (hanya memperbarui jika lebih tinggi dari rekor online pemain tsb)
+    async function submitScoreToOnline(playerName, newScore) {
+        const syncEl = document.getElementById('sync-status');
+        if (!db || !currentUser) {
+            syncEl.textContent = "⚠️ Mode Offline (Papan skor online tidak aktif)";
+            return;
+        }
+        if (newScore <= 0) {
+            syncEl.textContent = "ℹ️ Kumpulkan skor > 0 untuk masuk Papan Skor Online!";
+            return;
+        }
+
+        try {
+            syncEl.textContent = "⏳ Mengirim skor ke Papan Skor Online...";
+            const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+            const existingSnap = await getDoc(userDocRef);
+            
+            let bestOnlineForUser = newScore;
+            if (existingSnap.exists()) {
+                const prevScore = existingSnap.data().score || 0;
+                if (prevScore > newScore) {
+                    bestOnlineForUser = prevScore;
+                }
+            }
+
+            await setDoc(userDocRef, {
+                name: playerName || "Siswa Misterius",
+                score: bestOnlineForUser,
+                updatedAt: Date.now()
+            });
+
+            if (bestOnlineForUser === newScore) {
+                syncEl.textContent = `✅ Rekor barumu (${newScore}) tercatat di Papan Skor Online!`;
+            } else {
+                syncEl.textContent = `✅ Tersinkron! Rekor onlinemu tetap ${bestOnlineForUser}.`;
+            }
+        } catch (err) {
+            console.error("Gagal menyimpan skor online:", err);
+            syncEl.textContent = "❌ Gagal terhubung ke Papan Skor Online.";
+        }
+    }
+
+    // Render daftar Papan Skor ke UI (Modal Top 10 & Mini Game Over)
+    function updateLeaderboardUI(scores) {
+        const fullListEl = document.getElementById('full-leaderboard-list');
+        const miniListEl = document.getElementById('mini-leaderboard-list');
+
+        if (!scores || scores.length === 0) {
+            const emptyMsg = `<div class="text-center text-slate-400 py-4 text-xs">Belum ada skor tercatat. Jadilah yang pertama!</div>`;
+            fullListEl.innerHTML = emptyMsg;
+            miniListEl.innerHTML = emptyMsg;
+            return;
+        }
+
+        // Top 10 untuk Modal Utama
+        const top10 = scores.slice(0, 10);
+        fullListEl.innerHTML = top10.map((entry, idx) => {
+            const rank = idx + 1;
+            let medal = `<span class="w-6 text-center font-bold text-slate-500">#${rank}</span>`;
+            let rowBg = "bg-slate-50 border-slate-200";
+            if (rank === 1) { medal = `<span class="w-6 text-center text-lg">🥇</span>`; rowBg = "bg-amber-50 border-amber-300"; }
+            else if (rank === 2) { medal = `<span class="w-6 text-center text-lg">🥈</span>`; rowBg = "bg-slate-100 border-slate-300"; }
+            else if (rank === 3) { medal = `<span class="w-6 text-center text-lg">🥉</span>`; rowBg = "bg-orange-50 border-orange-200"; }
+
+            const isMe = currentUser && entry.id === currentUser.uid;
+            const meBadge = isMe ? `<span class="ml-1.5 text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded-full">Kamu</span>` : "";
+
+            return `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${rowBg}">
+                    <div class="flex items-center gap-2 overflow-hidden">
+                        ${medal}
+                        <span class="font-bold text-slate-800 text-sm truncate">${escapeHTML(entry.name)}</span>
+                        ${meBadge}
+                    </div>
+                    <span class="font-bold text-amber-600 text-sm ml-2">${entry.score}</span>
+                </div>
+            `;
+        }).join('');
+
+        // Top 5 untuk layar Game Over
+        const top5 = scores.slice(0, 5);
+        miniListEl.innerHTML = top5.map((entry, idx) => {
+            const rank = idx + 1;
+            const icon = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
+            const isMe = currentUser && entry.id === currentUser.uid;
+            return `
+                <div class="flex justify-between items-center px-2 py-1 rounded-lg ${isMe ? 'bg-blue-100/70 font-bold' : ''}">
+                    <span class="truncate text-slate-700">${icon} ${escapeHTML(entry.name)}</span>
+                    <span class="font-bold text-amber-700">${entry.score}</span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function escapeHTML(str) {
+        return String(str).replace(/[&<>'"]/g, tag => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+        }[tag]));
+    }
+
+    // ==========================================
+    // 2. SISTEM EFEK SUARA SINTETIS (WEB AUDIO API)
+    // ==========================================
+    class SoundFX {
+        constructor() {
+            this.ctx = null;
+            this.muted = false;
+        }
+
+        init() {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        playCatch(isSpecial = false) {
+            if (this.muted) return;
+            this.init();
+            if (!this.ctx) return;
+
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            
+            if (isSpecial) {
+                // Suara koin spesial untuk Nilai 100
+                osc.frequency.setValueAtTime(587.33, now); // D5
+                osc.frequency.setValueAtTime(880, now + 0.07); // A5
+                osc.frequency.setValueAtTime(1174.66, now + 0.14); // D6
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else {
+                // Suara 'pop/ting' ceria untuk gorengan & es teh
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.12); // B5
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+        }
+
+        playHurt() {
+            if (this.muted) return;
+            this.init();
+            if (!this.ctx) return;
+
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.linearRampToValueAtTime(75, now + 0.25);
+
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.28);
+        }
+
+        playGameOver() {
+            if (this.muted) return;
+            this.init();
+            if (!this.ctx) return;
+
+            const notes = [392.00, 369.99, 349.23, 329.63]; // G4, F#4, F4, E4
+            notes.forEach((freq, i) => {
+                const now = this.ctx.currentTime + i * 0.16;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            });
+        }
+    }
+
+    const sfx = new SoundFX();
+
+    // ==========================================
+    // 3. VARIABEL & KONFIGURASI GAMEPLAY
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const gameContainer = document.getElementById('game-container');
+
+    // Penyimpanan Lokal (Level 2)
+    const LOCAL_BEST_KEY = 'jajan_kantin_best_score_v1';
+    const LOCAL_NAME_KEY = 'jajan_kantin_player_name_v1';
+
+    let localBestScore = parseInt(localStorage.getItem(LOCAL_BEST_KEY) || '0', 10);
+    let savedPlayerName = localStorage.getItem(LOCAL_NAME_KEY) || '';
+
+    document.getElementById('best-score-hud').textContent = localBestScore;
+    document.getElementById('player-name-input').value = savedPlayerName;
+
+    // Status Game
+    let gameState = 'START'; // 'START', 'PLAYING', 'GAMEOVER'
+    let score = 0;
+    let lives = 5;
+    const MAX_LIVES = 5;
+    let difficultyLevel = 1;
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let gameOverReason = "Nyawa kamu sudah habis!";
+
+    // Entitas Pemain (Siswa membawa nampan kantin)
+    const player = {
+        x: 200,
+        y: 0,
+        width: 84,
+        height: 76,
+        speed: 480, // pixel per detik
+        vx: 0,
+        facing: 1 // 1 kanan, -1 kiri
+    };
+
+    // Daftar benda jatuh & efek teks melayang
+    let fallingItems = [];
+    let floatingTexts = [];
+    let particles = [];
+
+    // Definisi Jenis Benda Jatuh (Tema Kehidupan Sekolah)
+    const ITEM_TYPES = [
+        // Benda Bagus (Jajan & Prestasi)
+        { id: 'gorengan', emoji: '🥟', label: 'Bakwan', points: 10, good: true, weight: 32, radius: 24 },
+        { id: 'esteh', emoji: '🧋', label: 'Es Teh', points: 15, good: true, weight: 25, radius: 24 },
+        { id: 'roti', emoji: '🥐', label: 'Roti Cokelat', points: 20, good: true, weight: 18, radius: 24 },
+        { id: 'nilai100', emoji: '💯', label: 'Nilai 100!', points: 35, good: true, weight: 10, radius: 26, special: true },
+        // Benda Buruk (Rintangan Sekolah)
+        { id: 'pr', emoji: '📚', label: 'Tumpukan PR', points: 0, good: false, weight: 22, radius: 26 },
+        { id: 'alarm', emoji: '⏰', label: 'Alarm Telat', points: 0, good: false, weight: 16, radius: 24 },
+        { id: 'remedial', emoji: '📝', label: 'Kertas Merah', points: 0, good: false, weight: 12, radius: 24 }
+    ];
+
+    // Input Keyboard & Sentuh
+    const keys = { left: false, right: false };
+    let isPointerDown = false;
+
+    // ==========================================
+    // 4. PENYESUAIAN UKURAN CANVAS RESPONSIF
+    // ==========================================
+    function resizeCanvas() {
+        const rect = gameContainer.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        // Posisikan siswa di bagian bawah layar (di atas tombol sentuh jika mobile)
+        const isMobile = window.innerWidth < 640;
+        player.y = canvas.height - (isMobile ? 145 : 105);
+        if (player.x > canvas.width - player.width / 2) {
+            player.x = canvas.width - player.width / 2;
+        }
+        if (player.x < player.width / 2) {
+            player.x = player.width / 2;
+        }
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // ==========================================
+    // 5. KONTROL PEMAIN (KEYBOARD & SENTUHAN)
+    // ==========================================
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    });
+
+    // Kontrol Sentuh & Geser Langsung di Canvas
+    function handlePointerMove(clientX) {
+        if (gameState !== 'PLAYING') return;
+        const rect = canvas.getBoundingClientRect();
+        const targetX = clientX - rect.left;
+        if (targetX < player.x - 4) player.facing = -1;
+        else if (targetX > player.x + 4) player.facing = 1;
+        player.x = Math.max(player.width / 2, Math.min(canvas.width - player.width / 2, targetX));
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        isPointerDown = true;
+        handlePointerMove(e.clientX);
+    });
+    window.addEventListener('pointermove', (e) => {
+        if (isPointerDown) handlePointerMove(e.clientX);
+    });
+    window.addEventListener('pointerup', () => {
+        isPointerDown = false;
+    });
+
+    // Tombol Kiri / Kanan di Layar Sentuh
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+
+    const bindTouchBtn = (btn, dir) => {
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            keys[dir] = true;
+        });
+        btn.addEventListener('pointerup', (e) => {
+            e.preventDefault();
+            keys[dir] = false;
+        });
+        btn.addEventListener('pointerleave', () => {
+            keys[dir] = false;
+        });
+    };
+    bindTouchBtn(btnLeft, 'left');
+    bindTouchBtn(btnRight, 'right');
+
+    // ==========================================
+    // 6. LOGIKA UTAMA PERMAINAN
+    // ==========================================
+    function startGame() {
+        sfx.init();
+        const nameInput = document.getElementById('player-name-input').value.trim();
+        const finalName = nameInput || 'Siswa Rajin';
+        localStorage.setItem(LOCAL_NAME_KEY, finalName);
+
+        score = 0;
+        lives = MAX_LIVES;
+        difficultyLevel = 1;
+        fallingItems = [];
+        floatingTexts = [];
+        particles = [];
+        spawnTimer = 0.3;
+
+        player.x = canvas.width / 2;
+        resizeCanvas();
+        updateHUD();
+
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.add('hidden');
+        document.getElementById('touch-controls').classList.remove('hidden');
+
+        gameState = 'PLAYING';
+        lastTime = performance.now();
+    }
+
+    function triggerScreenShake() {
+        gameContainer.classList.remove('shake-effect');
+        void gameContainer.offsetWidth; // trigger reflow
+        gameContainer.classList.add('shake-effect');
+    }
+
+    function spawnItem() {
+        // Hitung total bobot untuk pemilihan acak berimbang
+        const totalWeight = ITEM_TYPES.reduce((sum, item) => sum + item.weight, 0);
+        let rand = Math.random() * totalWeight;
+        let selected = ITEM_TYPES[0];
+        for (const item of ITEM_TYPES) {
+            if (rand < item.weight) {
+                selected = item;
+                break;
+            }
+            rand -= item.weight;
+        }
+
+        const margin = 36;
+        const x = margin + Math.random() * (canvas.width - margin * 2);
+        
+        // Kecepatan jatuh meningkat sesuai skor/level (Level 2)
+        const baseSpeed = 190 + (difficultyLevel - 1) * 38;
+        const speedVariance = Math.random() * 65;
+
+        fallingItems.push({
+            ...selected,
+            x,
+            y: -35,
+            speed: baseSpeed + speedVariance,
+            rotation: (Math.random() - 0.5) * 0.4,
+            rotSpeed: (Math.random() - 0.5) * 2.2
+        });
+    }
+
+    function addFloatingText(x, y, text, color) {
+        floatingTexts.push({
+            x, y, text, color,
+            alpha: 1,
+            vy: -65
+        });
+    }
+
+    function createBurstParticles(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+            const angle = (Math.PI * 2 * i) / 10;
+            const speed = 60 + Math.random() * 90;
+            particles.push({
+                x, y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                radius: 3 + Math.random() * 3,
+                color,
+                life: 0.45
+            });
+        }
+    }
+
+    function updateHUD() {
+        document.getElementById('score-display').textContent = score;
+        document.getElementById('best-score-hud').textContent = localBestScore;
+        
+        // Hitung level kesulitan berdasarkan kelipatan 100 skor
+        difficultyLevel = Math.floor(score / 100) + 1;
+        document.getElementById('level-display').textContent = difficultyLevel;
+
+        // Render ikon hati nyawa
+        let hearts = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+            hearts += i < lives ? '❤️' : '🖤';
+        }
+        document.getElementById('lives-display').textContent = hearts;
+    }
+
+    function handleGameOver(reason) {
+        gameState = 'GAMEOVER';
+        gameOverReason = reason;
+        sfx.playGameOver();
+
+        // Simpan rekor lokal ke localStorage (Level 2)
+        if (score > localBestScore) {
+            localBestScore = score;
+            localStorage.setItem(LOCAL_BEST_KEY, localBestScore.toString());
+        }
+
+        document.getElementById('final-score').textContent = score;
+        document.getElementById('final-best-score').textContent = localBestScore;
+        document.getElementById('gameover-reason').textContent = gameOverReason;
+
+        document.getElementById('touch-controls').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.remove('hidden');
+
+        // Kirim skor ke Papan Skor Online Firebase (Level 3)
+        const playerName = localStorage.getItem(LOCAL_NAME_KEY) || 'Siswa Rajin';
+        submitScoreToOnline(playerName, score);
+    }
+
+    function update(dt) {
+        if (gameState !== 'PLAYING') return;
+
+        // 1. Gerakkan karakter siswa via keyboard / tombol sentuh
+        let moveDir = 0;
+        if (keys.left) moveDir -= 1;
+        if (keys.right) moveDir += 1;
+
+        if (moveDir !== 0) {
+            player.facing = moveDir;
+            player.x += moveDir * player.speed * dt;
+            player.x = Math.max(player.width / 2, Math.min(canvas.width - player.width / 2, player.x));
+        }
+
+        // 2. Spawner benda jatuh (semakin tinggi level, semakin cepat muncul)
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+            spawnItem();
+            const minInterval = Math.max(0.36, 1.05 - (difficultyLevel - 1) * 0.09);
+            spawnTimer = minInterval + Math.random() * 0.35;
+        }
+
+        // Kotak tangkapan (Nampan di atas kepala/tangan siswa)
+        const catchBox = {
+            left: player.x - player.width * 0.48,
+            right: player.x + player.width * 0.48,
+            top: player.y - player.height * 0.45,
+            bottom: player.y + player.height * 0.25
+        };
+
+        // 3. Perbarui posisi benda jatuh & cek tabrakan
+        for (let i = fallingItems.length - 1; i >= 0; i--) {
+            const item = fallingItems[i];
+            item.y += item.speed * dt;
+            item.rotation += item.rotSpeed * dt;
+
+            // Cek apakah tertangkap oleh pemain
+            const hitPlayer = (
+                item.x + item.radius * 0.7 > catchBox.left &&
+                item.x - item.radius * 0.7 < catchBox.right &&
+                item.y + item.radius * 0.7 > catchBox.top &&
+                item.y - item.radius * 0.7 < catchBox.bottom
+            );
+
+            if (hitPlayer) {
+                if (item.good) {
+                    // Tangkap jajan / nilai 100!
+                    score += item.points;
+                    if (score > localBestScore) {
+                        localBestScore = score;
+                        localStorage.setItem(LOCAL_BEST_KEY, localBestScore.toString());
+                    }
+                    sfx.playCatch(item.special);
+                    addFloatingText(item.x, item.y - 15, `+${item.points}`, item.special ? '#d97706' : '#16a34a');
+                    createBurstParticles(item.x, item.y, item.special ? '#fbbf24' : '#4ade80');
+                } else {
+                    // Tertangkap benda buruk (Tumpukan PR / Alarm Telat)
+                    lives -= 1;
+                    sfx.playHurt();
+                    triggerScreenShake();
+                    addFloatingText(item.x, item.y - 15, `Aduh! ${item.label}`, '#e11d48');
+                    createBurstParticles(item.x, item.y, '#f43f5e');
+                    if (lives <= 0) {
+                        lives = 0;
+                        updateHUD();
+                        handleGameOver(`Kamu tertimpa ${item.label}!`);
+                        return;
+                    }
+                }
+                updateHUD();
+                fallingItems.splice(i, 1);
+                continue;
+            }
+
+            // Cek jika benda jatuh melewati batas bawah layar
+            if (item.y - item.radius > canvas.height) {
+                if (item.good) {
+                    // Benda bagus terlewat -> Nyawa berkurang (aturan Level 1)
+                    lives -= 1;
+                    sfx.playHurt();
+                    triggerScreenShake();
+                    addFloatingText(item.x, canvas.height - 45, `${item.label} Jatuh! -1❤️`, '#e11d48');
+                    updateHUD();
+                    if (lives <= 0) {
+                        lives = 0;
+                        updateHUD();
+                        handleGameOver(`Yah, ${item.label} jatuh ke lantai kantin!`);
+                        return;
+                    }
+                }
+                fallingItems.splice(i, 1);
+            }
+        }
+
+        // 4. Update teks melayang & partikel
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.alpha -= 1.3 * dt;
+            if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    // ==========================================
+    // 7. RENDER VISUAL LATAR SEKOLAH & KARAKTER
+    // ==========================================
+    function drawSchoolBackground() {
+        const w = canvas.width;
+        const h = canvas.height;
+
+        // Dinding atas lorong/kantin krem hangat
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(0, 0, w, h);
+
+        // Garis aksen cat dinding sekolah (hijau sage & kuning)
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(0, h * 0.52, w, h * 0.35);
+
+        // Papan Tulis / Menu Kantin di tengah dinding
+        const boardW = Math.min(280, w * 0.72);
+        const boardH = 115;
+        const boardX = (w - boardW) / 2;
+        const boardY = 105;
+
+        // Bingkai kayu papan
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.roundRect(boardX - 6, boardY - 6, boardW + 12, boardH + 12, 14);
+        ctx.fill();
+
+        // Permukaan papan tulis hijau tua sekolah
+        ctx.fillStyle = '#14532d';
+        ctx.beginPath();
+        ctx.roundRect(boardX, boardY, boardW, boardH, 10);
+        ctx.fill();
+
+        // Tulisan kapur di papan tulis
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.font = 'bold 15px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏫 KANTIN SEHAT SEKOLAH', w / 2, boardY + 32);
+        
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
+        ctx.font = '12px Fredoka, sans-serif';
+        ctx.fillText('Menu Hari Ini: Bakwan, Es Teh, Nilai 100!', w / 2, boardY + 58);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.fillText('Dilarang Bawa Tumpukan PR ke Kantin!', w / 2, boardY + 82);
+
+        // Jendela kelas di kiri dan kanan atas
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 4;
+        if (w > 380) {
+            ctx.fillRect(18, 115, 36, 90);
+            ctx.strokeRect(18, 115, 36, 90);
+            ctx.fillRect(w - 54, 115, 36, 90);
+            ctx.strokeRect(w - 54, 115, 36, 90);
+        }
+
+        // Lantai keramik kantin di bagian bawah
+        const floorY = h - 75;
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(0, floorY, w, 75);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        ctx.lineTo(w, floorY);
+        ctx.stroke();
+    }
+
+    function drawStudentCharacter() {
+        const { x, y, width, height, facing } = player;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Bayangan di lantai
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(0, height * 0.52, width * 0.45, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Badan Seragam Putih-Biru/Abu Siswa
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-22, -6, 44, 34, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Dasi Merah Sekolah
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.lineTo(-5, 14);
+        ctx.lineTo(0, 20);
+        ctx.lineTo(5, 14);
+        ctx.closePath();
+        ctx.fill();
+
+        // Celana / Rok Biru SMP/SMA
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.roundRect(-20, 22, 40, 16, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Kepala Siswa
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, -24, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rambut Hitam Rapi
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, -28, 19.5, Math.PI, 0);
+        ctx.fill();
+
+        // Mata & Senyum Ceria (mengikuti arah gerak)
+        const eyeOffset = facing * 4;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-6 + eyeOffset, -23, 2.5, 0, Math.PI * 2);
+        ctx.arc(6 + eyeOffset, -23, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Senyum
+        ctx.strokeStyle = '#9a3412';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(eyeOffset, -19, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.stroke();
+
+        // Nampan Kantin di Tangan (Untuk Menangkap Jajanan)
+        ctx.fillStyle = '#f97316';
+        ctx.strokeStyle = '#9a3412';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-width * 0.5, -14, width, 11, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Gambar Latar Belakang Sekolah
+        drawSchoolBackground();
+
+        // 2. Gambar Karakter Siswa
+        drawStudentCharacter();
+
+        // 3. Gambar Benda Jatuh
+        for (const item of fallingItems) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+            ctx.rotate(item.rotation);
+
+            // Lingkaran aura tipis agar kontras dengan latar
+            ctx.fillStyle = item.good ? 'rgba(255, 255, 255, 0.85)' : 'rgba(254, 226, 226, 0.9)';
+            ctx.beginPath();
+            ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = item.good ? '#34d399' : '#f87171';
+            ctx.stroke();
+
+            // Emoji Benda
+            ctx.font = '28px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(item.emoji, 0, 2);
+
+            ctx.restore();
+        }
+
+        // 4. Gambar Partikel Efek
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life * 2);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+
+        // 5. Gambar Teks Melayang (+10, Aduh! PR, dll)
+        for (const ft of floatingTexts) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ft.alpha);
+            ctx.font = 'bold 17px Fredoka, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#ffffff';
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.restore();
+        }
+    }
+
+    function gameLoop(timestamp) {
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 8. EVENT LISTENER TOMBOL UI & MODAL
+    // ==========================================
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+
+    // Tombol Mute/Unmute
+    const muteBtn = document.getElementById('mute-btn');
+    muteBtn.addEventListener('click', () => {
+        sfx.muted = !sfx.muted;
+        muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+    });
+
+    // Modal Papan Skor Online
+    const leaderboardModal = document.getElementById('leaderboard-modal');
+    const openLeaderboard = () => leaderboardModal.classList.remove('hidden');
+    const closeLeaderboard = () => leaderboardModal.classList.add('hidden');
+
+    document.getElementById('open-leaderboard-start').addEventListener('click', openLeaderboard);
+    document.getElementById('open-leaderboard-go').addEventListener('click', openLeaderboard);
+    document.getElementById('close-leaderboard-btn').addEventListener('click', closeLeaderboard);
+    document.getElementById('close-leaderboard-bottom').addEventListener('click', closeLeaderboard);
+
+    // Jalankan inisialisasi saat halaman dimuat
+    window.onload = function () {
+        initFirebase();
+        resizeCanvas();
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    };
+</script>
+</body>
+</html>
